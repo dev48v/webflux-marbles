@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WebFlux Marbles — see Reactor Flux operators transform a stream, live</title>
+<meta name="description" content="An animated marble diagram for Spring WebFlux / Project Reactor: emit a Flux over time and watch map, filter, take, and delay transform it marble by marble. See how the reactive pipeline actually flows. Runs in your browser." />
+<style>
+  :root{
+    --bg:#0c0812; --bg2:#120a1a; --card:#180f22; --card2:#20152e;
+    --line:#31213f; --ink:#f2eaf6; --mut:#b79ac8; --dim:#7a6088;
+    --mag:#d946ef; --mag2:#c026d3; --magl:#f0abfc;
+    --green:#34d399; --amber:#fbbf24; --cyan:#22d3ee; --blue:#60a5fa; --red:#fb7185;
+  }
+  *{box-sizing:border-box} html,body{margin:0;padding:0}
+  body{background:radial-gradient(1100px 560px at 82% -10%,#2a1040 0%,var(--bg) 55%);color:var(--ink);
+       font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100vh}
+  a{color:var(--magl);text-decoration:none} a:hover{text-decoration:underline}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .wrap{max-width:1040px;margin:0 auto;padding:26px 20px 60px}
+  header.top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  h1{font-size:24px;margin:0;letter-spacing:-.4px;display:flex;align-items:center;gap:10px}
+  h1 .k{color:var(--mag)}
+  .sub{color:var(--mut);margin:7px 0 0;max-width:760px}
+  .gh{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 14px;font-size:13px;white-space:nowrap}
+  .gh:hover{border-color:var(--mag2);text-decoration:none}
+
+  .controls{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:20px}
+  .op{border:1px solid var(--line);background:var(--card2);color:var(--mut);border-radius:9px;padding:8px 12px;cursor:pointer;font-family:ui-monospace,monospace;font-size:12.5px}
+  .op.on{border-color:var(--mag);color:var(--ink);background:#241033}
+  .btn{border:1px solid var(--line);background:var(--card2);color:var(--ink);border-radius:9px;padding:9px 14px;cursor:pointer;font:inherit;font-size:13px}
+  .btn.primary{border:0;background:linear-gradient(180deg,var(--mag),var(--mag2));color:#1a0420;font-weight:800}
+  .btn:hover{border-color:var(--mag2)}
+  .slider{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--mut)}
+  .slider input{accent-color:var(--mag)}
+  .tog{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut);cursor:pointer} .tog input{accent-color:var(--mag)}
+
+  .chain{margin-top:14px;font-family:ui-monospace,monospace;font-size:12.5px;color:var(--mut);background:#0b0710;border:1px solid var(--line);border-radius:10px;padding:11px 13px}
+  .chain .fx{color:var(--magl)} .chain .kw{color:var(--cyan)}
+
+  .diagram{margin-top:16px;background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--line);border-radius:14px;padding:16px;position:relative;overflow:hidden}
+  .lane{position:relative;height:56px;margin:10px 0;border-bottom:1px dashed var(--line)}
+  .lane .name{position:absolute;left:0;top:6px;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);font-family:ui-monospace,monospace}
+  .lane .axis{position:absolute;left:0;right:0;top:34px;height:2px;background:var(--line)}
+  .lane .axis::after{content:"▸";position:absolute;right:-2px;top:-9px;color:var(--dim)}
+  .marble{position:absolute;top:20px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-family:ui-monospace,monospace;font-weight:800;font-size:12px;transform:translateX(-50%);opacity:0;transition:opacity .12s, transform .12s;border:2px solid rgba(0,0,0,.25)}
+  .marble.show{opacity:1}
+  .m-src{background:var(--cyan);color:#04141a}
+  .m-out{background:var(--mag);color:#1a0420}
+  .complete{position:absolute;top:12px;width:4px;height:44px;background:var(--green);transform:translateX(-50%);opacity:0;transition:opacity .12s;border-radius:2px}
+  .complete.show{opacity:1}
+  .playhead{position:absolute;top:36px;bottom:12px;width:2px;background:var(--magl);opacity:.6;left:70px;display:none}
+  .playhead.on{display:block}
+
+  .tips{margin-top:16px;background:#0b0710;border:1px solid var(--line);border-radius:12px;padding:13px 15px;color:var(--mut);font-size:13px;line-height:1.6}
+  .tips b{color:var(--ink)}
+  .legend{display:flex;gap:16px;font-size:12px;color:var(--mut);margin-top:10px}
+  .legend .d{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+  footer{margin-top:34px;color:var(--dim);font-size:12.5px;text-align:center;border-top:1px solid var(--line);padding-top:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1><span class="k">〰️</span> WebFlux Marbles</h1>
+      <p class="sub">A live marble diagram for <b>Spring WebFlux / Project Reactor</b>. A <code>Flux</code> emits values over time; toggle operators and <b>press play</b> to watch <code>map</code>, <code>filter</code>, <code>take</code>, and <code>delay</code> transform the stream marble by marble.</p>
+    </div>
+    <a class="gh" id="ghlink" href="https://github.com/dev48v/webflux-marbles" target="_blank" rel="noopener">&#9733; Star on GitHub</a>
+  </header>
+
+  <div class="controls">
+    <span class="op on" data-op="filter">.filter(n → n%2==0)</span>
+    <span class="op on" data-op="map">.map(n → n*2)</span>
+    <span class="op on" data-op="take">.take(<span id="takeV">3</span>)</span>
+    <span class="slider">take N <input type="range" id="takeN" min="1" max="8" value="3"></span>
+    <span class="op" data-op="delay">.delayElements(300ms)</span>
+    <label class="tog"><input type="checkbox" id="mono"> Mono (0..1) instead of Flux</label>
+    <button class="btn primary" id="play">▶ play</button>
+  </div>
+
+  <div class="chain mono" id="chain"></div>
+
+  <div class="diagram" id="diagram">
+    <div class="lane" id="lane-src"><span class="name">source Flux</span><div class="axis"></div></div>
+    <div class="lane" id="lane-out"><span class="name">output</span><div class="axis"></div></div>
+    <div class="playhead" id="playhead"></div>
+  </div>
+  <div class="legend">
+    <span><span class="d" style="background:var(--cyan)"></span> source value</span>
+    <span><span class="d" style="background:var(--mag)"></span> emitted downstream</span>
+    <span><span style="color:var(--green);font-weight:800">|</span> onComplete</span>
+  </div>
+
+  <div class="tips">
+    <b>Try this:</b> with all three on, play it — the source emits 1..8, <code>map</code> doubles each, <code>filter</code> keeps evens, and <code>take(3)</code> <b>completes the stream early</b> (the green bar) after 3 pass, so later values never even run. Turn <code>filter</code> off and watch more marbles flow. Add <code>delayElements</code> and the whole output lane shifts right. Flip to <b>Mono</b> and the source emits <b>at most one</b> value then completes. Operators are <b>lazy</b>: nothing runs until you subscribe (press play) — that's the reactive model.
+  </div>
+</div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const SRC_N=8, STEP=430, DELAY=320, LEFT=72, SCALE=(w)=>LEFT + (w) ; // px mapping fn set at runtime
+let ops={map:true,filter:true,take:true,delay:false}, takeN=3, mono=false, playing=false;
+
+function syncChain(){
+  const src = mono ? `Mono.just(1)` : `Flux.range(1, ${SRC_N})`;
+  let s=`<span class="fx">${src}</span>`;
+  if(ops.filter) s+=`\n  .filter(n <span class="kw">-></span> n % 2 == 0)`;
+  if(ops.map) s+=`\n  .map(n <span class="kw">-></span> n * 2)`;
+  if(ops.take) s+=`\n  .take(${takeN})`;
+  if(ops.delay) s+=`\n  .delayElements(Duration.ofMillis(300))`;
+  s+=`\n  .subscribe(System.out::println);   <span style="color:var(--dim)">// nothing runs until here</span>`;
+  $("#chain").innerHTML=s;
+}
+
+function compute(){
+  // source values + times
+  const n = mono?1:SRC_N;
+  const src=[]; for(let i=1;i<=n;i++) src.push({v:i, t:i*STEP});
+  // pipeline
+  const out=[]; let taken=0; let complete=null; let lastT=src.length?src[src.length-1].t:STEP;
+  for(const m of src){
+    let v=m.v; let t=m.t;
+    if(ops.filter && v%2!==0) continue;
+    if(ops.map) v=v*2;
+    if(ops.delay) t=t+DELAY;
+    if(ops.take && taken>=takeN) break;
+    out.push({v,t}); taken++;
+    if(ops.take && taken>=takeN){ complete={t}; break; }
+  }
+  if(complete===null){ // stream completes after last source (+delay) — mono completes after its 1 value
+    const endT=(ops.delay? lastT+DELAY : lastT)+STEP*0.4;
+    complete={t:endT};
+  }
+  const maxT=Math.max(complete.t, ...src.map(s=>s.t), ...out.map(o=>o.t))+STEP*0.6;
+  return {src,out,complete,maxT};
+}
+
+function px(t,maxT){ const w=$("#diagram").clientWidth-LEFT-40; return LEFT + (t/maxT)*w; }
+
+let model=null;
+function render(){
+  syncChain();
+  model=compute();
+  const {src,out,complete,maxT}=model;
+  const sl=$("#lane-src"), ol=$("#lane-out");
+  sl.querySelectorAll(".marble,.complete").forEach(e=>e.remove());
+  ol.querySelectorAll(".marble,.complete").forEach(e=>e.remove());
+  src.forEach(m=>{ const d=document.createElement("div"); d.className="marble m-src"; d.dataset.t=m.t; d.style.left=px(m.t,maxT)+"px"; d.textContent=m.v; sl.appendChild(d); });
+  out.forEach(m=>{ const d=document.createElement("div"); d.className="marble m-out"; d.dataset.t=m.t; d.style.left=px(m.t,maxT)+"px"; d.textContent=m.v; ol.appendChild(d); });
+  const c=document.createElement("div"); c.className="complete"; c.dataset.t=complete.t; c.style.left=px(complete.t,maxT)+"px"; ol.appendChild(c);
+}
+async function play(){
+  if(playing)return; playing=true; $("#play").disabled=true;
+  render();
+  document.querySelectorAll(".marble,.complete").forEach(e=>e.classList.remove("show"));
+  const ph=$("#playhead"); ph.classList.add("on");
+  const {maxT}=model; const dur=Math.min(4200, maxT); const start=performance.now();
+  await new Promise(res=>{
+    function frame(now){ const el=now-start; const tv=el/dur*maxT;
+      ph.style.left=px(tv,maxT)+"px";
+      document.querySelectorAll(".marble,.complete").forEach(m=>{ if(+m.dataset.t<=tv) m.classList.add("show"); });
+      if(el<dur) requestAnimationFrame(frame); else { ph.classList.remove("on"); res(); }
+    }
+    requestAnimationFrame(frame);
+  });
+  playing=false; $("#play").disabled=false;
+}
+
+document.querySelectorAll(".op").forEach(o=>o.onclick=()=>{ const k=o.dataset.op; ops[k]=!ops[k]; o.classList.toggle("on",ops[k]); render(); });
+$("#takeN").oninput=e=>{ takeN=+e.target.value; $("#takeV").textContent=takeN; render(); };
+$("#mono").onchange=e=>{ mono=e.target.checked; render(); };
+$("#play").onclick=play;
+window.addEventListener("resize",()=>{ if(!playing) render(); });
+document.getElementById("ghlink").href="https://github.com/dev48v/webflux-marbles";
+render();
+</script>
+</body>
+</html>
